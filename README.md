@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/JoshuaPhillips64/Analytics-Platform-Demo/actions/workflows/ci.yml/badge.svg)](https://github.com/JoshuaPhillips64/Analytics-Platform-Demo/actions/workflows/ci.yml)
 
-An end-to-end analytics pipeline that ingests equities data from **Alpha Vantage**, archives it on **S3**, loads it into **Postgres on RDS**, transforms it into tested, documented, **point-in-time-correct** data models with **dbt Core**, orchestrates with self-hosted **Airflow**, ships on GitHub with free **CI**, and serves three cross-functional teams through **Hex**.
+An end-to-end analytics pipeline that ingests equities data from **Alpha Vantage**, archives it on **S3**, loads it into **Postgres on RDS**, transforms it into tested, documented, **point-in-time-correct** data models with **dbt Core**, orchestrates with self-hosted **Airflow**, ships on GitHub with free **CI**, and serves three dashboards through **Hex**.
 
 The headline deliverable is **`marts.fct_daily_equity_metrics`** — one row per security per trading day, enriched with prices, returns, technicals, point-in-time fundamentals, daily sentiment, macro context, sector performance, and latest earnings — typed, contract-enforced, tested, and documented.
 
