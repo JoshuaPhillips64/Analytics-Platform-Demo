@@ -1,5 +1,5 @@
 """Daily equities pipeline: extract+load raw -> source freshness -> snapshot ->
-dbt build (run + test) -> notify.
+dbt build (run + test) -> notify + docs -> publish the public status feed.
 
 A failed dbt test fails `dbt build`, which fails the task; downstream tasks
 (notify) are skipped — bad data never propagates (Phase 6 gate). The EL is atomic
@@ -15,6 +15,9 @@ from __future__ import annotations
 import pendulum
 from airflow.models.dag import DAG
 from airflow.operators.bash import BashOperator
+from airflow.operators.python import PythonOperator
+from airflow.utils.trigger_rule import TriggerRule
+from ops.status_feed import publish
 
 PROJECT = "/opt/airflow/project"
 TRANSFORM = f"{PROJECT}/transform"
@@ -67,4 +70,25 @@ with DAG(
         bash_command='echo "equities_daily completed successfully"',
     )
 
-    extract_and_load >> dbt_source_freshness >> dbt_snapshot >> dbt_build >> notify
+    # Catalog for the portfolio site's Data Finder. Its own target path keeps the
+    # build's run_results.json intact for the status feed.
+    dbt_docs = BashOperator(
+        task_id="dbt_docs",
+        bash_command=(
+            f"cd {TRANSFORM} && dbt docs generate --profiles-dir . "
+            "--target-path /tmp/dbt/docs --log-path /tmp/dbt/logs"
+        ),
+    )
+
+    # Runs however the earlier tasks ended and writes the public status feed to
+    # S3 (ops/status_feed.py). It then fails itself if the run failed, so the DAG
+    # run's state stays honest.
+    publish_status = PythonOperator(
+        task_id="publish_status",
+        python_callable=publish,
+        trigger_rule=TriggerRule.ALL_DONE,
+        retries=0,
+    )
+
+    extract_and_load >> dbt_source_freshness >> dbt_snapshot >> dbt_build >> [notify, dbt_docs]
+    [notify, dbt_docs] >> publish_status
