@@ -178,11 +178,14 @@ def build_catalog(manifest: dict | None, catalog: dict | None, now: datetime) ->
     if not manifest:
         return None
     nodes = manifest.get("nodes", {})
-    col_types = {}
+    # catalog.json lists every column actually in the warehouse table, in order;
+    # the manifest only has the columns documented in YAML.
+    warehouse_cols: dict[str, list[tuple[str, str]]] = {}
     for uid, node in (catalog or {}).get("nodes", {}).items():
-        col_types[uid] = {
-            name.lower(): col.get("type", "") for name, col in node.get("columns", {}).items()
-        }
+        cols = sorted(node.get("columns", {}).items(), key=lambda kv: kv[1].get("index", 0))
+        warehouse_cols[uid] = [
+            ((col.get("name") or key).lower(), col.get("type", "")) for key, col in cols
+        ]
     tests_by_model: dict[str, list[str]] = {}
     for uid, node in nodes.items():
         if node.get("resource_type") != "test":
@@ -193,13 +196,17 @@ def build_catalog(manifest: dict | None, catalog: dict | None, now: datetime) ->
     for uid, node in sorted(nodes.items()):
         if node.get("resource_type") != "model" or node.get("schema") != "marts":
             continue
+        documented = {name.lower(): col for name, col in node.get("columns", {}).items()}
+        actual = warehouse_cols.get(uid) or [
+            (name.lower(), col.get("data_type") or "") for name, col in documented.items()
+        ]
         columns = [
             {
                 "name": name,
-                "description": col.get("description", ""),
-                "data_type": col.get("data_type") or col_types.get(uid, {}).get(name.lower(), ""),
+                "description": documented.get(name, {}).get("description", ""),
+                "data_type": documented.get(name, {}).get("data_type") or dtype,
             }
-            for name, col in node.get("columns", {}).items()
+            for name, dtype in actual
         ]
         models.append(
             {
@@ -319,9 +326,7 @@ def publish(**context: Any) -> None:
         next_run_at=_next_run(schedule, now) if isinstance(schedule, str) else None,
     )
     put = {"ContentType": "application/json", "CacheControl": "no-cache"}
-    s3.put_object(
-        Bucket=bucket, Key=f"{STATUS_PREFIX}/pipeline.json", Body=json.dumps(feed), **put
-    )
+    s3.put_object(Bucket=bucket, Key=f"{STATUS_PREFIX}/pipeline.json", Body=json.dumps(feed), **put)
     catalog = build_catalog(
         _read_json(DBT_DOCS / "manifest.json"), _read_json(DBT_DOCS / "catalog.json"), now
     )

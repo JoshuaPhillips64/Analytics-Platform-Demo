@@ -107,3 +107,29 @@ def test_catalog_lists_marts_models_with_columns_and_tests():
     assert model["columns"] == [{"name": "symbol", "description": "Ticker.", "data_type": "text"}]
     assert model["depends_on"] == ["int_prices"]
     assert model["tests"] == ["not_null_fct_symbol"]
+
+
+def test_catalog_lists_every_warehouse_column_not_just_documented_ones():
+    manifest = {
+        "nodes": {
+            "model.eq.risk": {
+                "resource_type": "model", "name": "risk", "schema": "marts",
+                "columns": {"symbol": {"name": "symbol", "description": "Ticker."}},
+                "depends_on": {"nodes": []},
+            }
+        }
+    }  # fmt: skip
+    catalog = {
+        "nodes": {
+            "model.eq.risk": {
+                "columns": {
+                    "DRAWDOWN": {"name": "DRAWDOWN", "type": "numeric", "index": 2},
+                    "SYMBOL": {"name": "SYMBOL", "type": "text", "index": 1},
+                }
+            }
+        }
+    }
+    cols = build_catalog(manifest, catalog, NOW)["models"][0]["columns"]
+    assert [c["name"] for c in cols] == ["symbol", "drawdown"]
+    assert cols[0]["description"] == "Ticker."
+    assert cols[1]["data_type"] == "numeric"
