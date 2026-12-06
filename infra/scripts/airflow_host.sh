@@ -77,7 +77,7 @@ docker compose build -q airflow-scheduler
 docker compose run --rm -q -u root -v "$DIR/transform:/opt/airflow/project/transform" \
   --entrypoint bash airflow-scheduler -c "cd /opt/airflow/project/transform && dbt deps --profiles-dir . >/dev/null"
 docker compose run --rm -q airflow-init >/dev/null
-docker compose up -d -q airflow-metadata airflow-scheduler
+docker compose up -d --quiet-pull airflow-metadata airflow-scheduler
 
 for _ in $(seq 1 30); do
   docker compose exec -T airflow-scheduler airflow dags list >/dev/null 2>&1 && break
