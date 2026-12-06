@@ -36,7 +36,8 @@ if ! docker compose version >/dev/null 2>&1; then
     "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-$(uname -m)"
   chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 fi
-if ! docker buildx version >/dev/null 2>&1; then
+BUILDX_HAVE="$(docker buildx version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+if [ -z "$BUILDX_HAVE" ] || [ "$(printf '%s\n' 0.17.0 "$BUILDX_HAVE" | sort -V | head -1)" != 0.17.0 ]; then
   log "installing docker buildx $BUILDX_VERSION"
   case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) ARCH="$(uname -m)" ;; esac
   mkdir -p /usr/local/lib/docker/cli-plugins
