@@ -15,6 +15,7 @@ PREFIX=/personal-website/pipeline
 DB_HOST="${DB_HOST:-equities-analytics-pg.ct6ga8iyenp9.us-east-1.rds.amazonaws.com}"
 S3_BUCKET="${S3_BUCKET:-equities-analytics-raw-5f89135f}"
 COMPOSE_VERSION=v2.32.4
+BUILDX_VERSION=v0.19.3
 log() { echo "[apd-airflow] $*"; }
 
 # 2 GB swap: Airflow + dbt on a 2 GB t3.small needs headroom.
@@ -34,6 +35,14 @@ if ! docker compose version >/dev/null 2>&1; then
   curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
     "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-$(uname -m)"
   chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+fi
+if ! docker buildx version >/dev/null 2>&1; then
+  log "installing docker buildx $BUILDX_VERSION"
+  case "$(uname -m)" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; *) ARCH="$(uname -m)" ;; esac
+  mkdir -p /usr/local/lib/docker/cli-plugins
+  curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-buildx \
+    "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-${ARCH}"
+  chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
 fi
 
 if [ ! -d "$DIR/.git" ]; then
