@@ -5,8 +5,9 @@ The final Airflow task (``publish_status`` in ``equities_daily``) calls
 ``s3://$S3_BUCKET/_status/``:
 
 * ``pipeline.json``: run and task states, dbt model/test counts, source
-  freshness, mart row counts and latest dates, and recent run history. The
-  portfolio site's Pipeline Live page reads this.
+  freshness, mart row counts and latest dates, the latest close per active
+  company, and recent run history. The portfolio site's Pipeline Live page
+  reads this.
 * ``catalog.json``: names, descriptions, columns, and tests of the marts models,
   taken from dbt's manifest and catalog. The site's Data Finder reads this.
 
@@ -137,6 +138,7 @@ def build_feed(
     previous: dict | None,
     now: datetime,
     next_run_at: datetime | None,
+    latest: list[dict] | None = None,
 ) -> dict[str, Any]:
     state = run_state(tasks)
     previous = previous or {}
@@ -169,6 +171,7 @@ def build_feed(
         "dbt": summarize_run_results(run_results, run_started_at),
         "freshness": summarize_freshness(sources, run_started_at),
         "marts": marts,
+        "latest": latest or [],
         "history": history[-HISTORY_LIMIT:],
     }
 
@@ -235,11 +238,20 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
-def mart_stats() -> list[dict]:
-    """Row count and latest date per marts table, as the dbt role."""
+LATEST_SQL = """
+SELECT f.symbol, s.company_name, f.date::text, f.close::float8, f.daily_return::float8
+FROM marts.fct_daily_equity_metrics f
+LEFT JOIN marts.dim_security s USING (symbol)
+WHERE f.date = (SELECT max(date) FROM marts.fct_daily_equity_metrics)
+ORDER BY f.symbol
+LIMIT 20
+"""
+
+
+def _connect():
     import psycopg2
 
-    conn = psycopg2.connect(
+    return psycopg2.connect(
         host=os.environ["DB_HOST"],
         port=os.environ.get("DB_PORT", "5432"),
         dbname=os.environ.get("DB_NAME", "equities"),
@@ -248,6 +260,11 @@ def mart_stats() -> list[dict]:
         sslmode=os.environ.get("DB_SSLMODE", "require"),
         connect_timeout=10,
     )
+
+
+def mart_stats() -> list[dict]:
+    """Row count and latest date per marts table, as the dbt role."""
+    conn = _connect()
     stats = []
     try:
         with conn.cursor() as cur:
@@ -274,6 +291,32 @@ def mart_stats() -> list[dict]:
     finally:
         conn.close()
     return stats
+
+
+def latest_rows(rows: Iterable[tuple]) -> list[dict]:
+    """Shape (symbol, company_name, date, close, daily_return) rows for the feed.
+    Values are read from the mart as they are; nothing is computed here."""
+    return [
+        {
+            "symbol": symbol,
+            "company_name": name,
+            "date": day,
+            "close": close,
+            "daily_return": ret,
+        }
+        for symbol, name, day, close, ret in rows
+    ]
+
+
+def latest_closes() -> list[dict]:
+    """Latest close and daily return per active company, read from the marts."""
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(LATEST_SQL)
+            return latest_rows(cur.fetchall())
+    finally:
+        conn.close()
 
 
 def _next_run(schedule: str, now: datetime) -> datetime | None:
@@ -311,6 +354,11 @@ def publish(**context: Any) -> None:
     except Exception as exc:
         logger.warning("Could not read mart stats: %s", type(exc).__name__)
         marts = []
+    try:
+        latest = latest_closes()
+    except Exception as exc:
+        logger.warning("Could not read latest closes: %s", type(exc).__name__)
+        latest = []
 
     schedule = context["dag"].schedule_interval
     feed = build_feed(
@@ -324,6 +372,7 @@ def publish(**context: Any) -> None:
         previous=previous,
         now=now,
         next_run_at=_next_run(schedule, now) if isinstance(schedule, str) else None,
+        latest=latest,
     )
     put = {"ContentType": "application/json", "CacheControl": "no-cache"}
     s3.put_object(Bucket=bucket, Key=f"{STATUS_PREFIX}/pipeline.json", Body=json.dumps(feed), **put)
