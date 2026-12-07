@@ -7,6 +7,7 @@ from ops.status_feed import (
     TaskInfo,
     build_catalog,
     build_feed,
+    latest_rows,
     run_state,
     summarize_run_results,
 )
@@ -133,3 +134,13 @@ def test_catalog_lists_every_warehouse_column_not_just_documented_ones():
     assert [c["name"] for c in cols] == ["symbol", "drawdown"]
     assert cols[0]["description"] == "Ticker."
     assert cols[1]["data_type"] == "numeric"
+
+
+def test_latest_closes_are_published_as_read():
+    rows = [("JNJ", "Johnson & Johnson", "2026-12-04", 285.75, -0.004)]
+    out = feed(["success"] * 5, latest=latest_rows(rows))
+    assert out["latest"] == [
+        {"symbol": "JNJ", "company_name": "Johnson & Johnson", "date": "2026-12-04",
+         "close": 285.75, "daily_return": -0.004}
+    ]  # fmt: skip
+    assert feed(["success"] * 5)["latest"] == []
