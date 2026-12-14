@@ -4,7 +4,7 @@
 
 An end-to-end analytics pipeline that ingests equities data from **Alpha Vantage**, archives it on **S3**, loads it into **Postgres on RDS**, transforms it into tested, documented, **point-in-time-correct** data models with **dbt Core**, orchestrates with self-hosted **Airflow**, ships on GitHub with free **CI**, and serves three dashboards through **Hex**.
 
-The headline deliverable is **`marts.fct_daily_equity_metrics`** — one row per security per trading day, enriched with prices, returns, technicals, point-in-time fundamentals, daily sentiment, macro context, sector performance, and latest earnings — typed, contract-enforced, tested, and documented.
+The headline deliverable is **`marts.fct_daily_equity_metrics`** — one row per security per trading day, enriched with prices, returns, unusual-move scores, the market (SPY) and peer-group comparison, 60-day beta and correlation, technicals calculated from prices, point-in-time fundamentals, daily sentiment, macro context, and latest earnings — typed, contract-enforced, tested, and documented.
 
 ---
 
@@ -33,8 +33,8 @@ flowchart TD
     STG --> INT["intermediate: int_*"]
     RAW -.->|"SCD2"| SNAP["snapshot: snap_company_fundamentals"]
     SNAP --> INT
-    SEED["seeds: watchlist, sector_etf_map"] --> INT
-    INT --> MARTS["marts: dim_date, dim_security,<br>fct_daily_equity_metrics,<br>mart_watchlist_daily, mart_risk_monitor"]
+    SEED["seed: security_watchlist (20 companies, 3 peer groups, SPY)"] --> INT
+    INT --> MARTS["marts: dim_date, dim_security,<br>fct_daily_equity_metrics,<br>mart_watchlist_daily, mart_risk_monitor,<br>mart_earnings_reactions"]
     MARTS --> HEX["Hex apps: Research / Risk / Leadership"]
 
     AIRFLOW["Airflow DAG: equities_daily"] -.->|"orchestrates"| EL
@@ -54,7 +54,8 @@ flowchart TD
 4. **Layering discipline.** `marts` never reference `staging`/`sources` directly — always through `intermediate` or dims. Enforced and verified against the dbt manifest.
 5. **Idempotent, incremental loads.** Raw loads upsert on the grain; `fct_daily_equity_metrics` is incremental (`delete+insert` on `(symbol, date)`). Re-running a day is safe and produces zero duplicates.
 6. **Contracts on the fact + dims** so a schema change can't silently break downstream BI.
-7. **Reference data in version control.** The sector→ETF mapping is a dbt seed (`sector_etf_map.csv`).
+7. **Reference data in version control.** The universe (tickers, short names, peer groups, the SPY benchmark) is one dbt seed, `security_watchlist.csv`. The extract reads the same file, so adding a stock is a one-line change.
+8. **Built for a hard API quota.** The free tier allows 25 calls a day. Technicals are calculated in SQL from prices instead of 4 provider calls per stock, and `extract/schedule.py` plans each run: prices for the 20 companies + SPY after each trading day, then the stalest earnings, fundamentals, news and macro data with what's left. Every call is logged to `raw.extract_log`, and the plan is unit-tested.
 
 ---
 
@@ -76,17 +77,20 @@ erDiagram
         numeric daily_return
         numeric volatility_20d
         numeric rsi
+        numeric excess_return_20d
+        numeric beta_60d
+        numeric move_zscore
         numeric avg_ticker_sentiment
         integer article_count
         numeric real_gdp
-        numeric sector_return
         numeric market_cap
-        numeric beta
         numeric reported_eps
     }
     DIM_SECURITY {
         text symbol
         text company_name
+        text short_name
+        text peer_group
         text sector
         boolean is_active
     }
@@ -97,7 +101,7 @@ erDiagram
     }
 ```
 
-Layers: `staging` (views, 1:1 with sources) → `intermediate` (returns, pivoted technicals, daily sentiment, forward-filled macro, point-in-time fundamentals, sector performance, reported earnings) → `marts` (dims as tables, fact as incremental). See `dbt docs generate` for full lineage.
+Layers: `staging` (views, 1:1 with sources) → `intermediate` (returns and move scores, technicals from prices, market and peer comparison, daily sentiment, forward-filled macro, point-in-time fundamentals, reported earnings) → `marts` (dims as tables, fact as incremental). See `dbt docs generate` for full lineage.
 
 ---
 
@@ -105,8 +109,8 @@ Layers: `staging` (views, 1:1 with sources) → `intermediate` (returns, pivoted
 
 Every model has a **documented grain and at least one test**; `dbt build` runs models **and** tests, and a phase isn't done until they're green.
 
-- **Generic:** `not_null` + `unique`/`dbt_utils.unique_combination_of_columns` on every grain; `relationships` fact→`dim_security` and fact→`dim_date`; `accepted_values` on indicator/report_type/sector.
-- **Ranges (`dbt_expectations`):** RSI 0–100, `close > 0`, `dividend_yield >= 0`, `article_count >= 0`.
+- **Generic:** `not_null` + `unique`/`dbt_utils.unique_combination_of_columns` on every grain; `relationships` fact→`dim_security` and fact→`dim_date`; `accepted_values` on report_type, peer_group and earnings result.
+- **Ranges (`dbt_expectations`):** RSI 0–100, correlation −1 to 1, `close > 0`, `dividend_yield >= 0`, `article_count >= 0`.
 - **Singular:** `assert_high_low_consistency`, `assert_no_future_dates`, `assert_no_fabricated_sentiment`, `assert_pit_fundamentals_no_overlap`.
 - **Contracts** on `fct_daily_equity_metrics`, `dim_date`, `dim_security`.
 - **Source freshness:** warn 36h / error 72h on `av_daily_prices`.
@@ -122,10 +126,11 @@ This build runs on the **free** Alpha Vantage tier, which shapes the dataset. Ev
 
 | | Free tier (current) | Premium |
 |---|---|---|
-| Active symbols | KO, JNJ, PG (+ seeded, inactive: 9 more) | full ~22-symbol universe |
+| Active symbols | 20 companies (Tech, Consumer staples, Consumer discretionary) + SPY | same, or wider |
 | Prices | `TIME_SERIES_DAILY`, non-adjusted, ~100 days (`compact`) | `TIME_SERIES_DAILY_ADJUSTED`, full history |
-| Technicals | RSI loaded; MACD/ADX/BBANDS modelled, awaiting load | all four |
-| Sector/market | mapped; returns await sector-ETF + index prices | populated |
+| Technicals | RSI, SMA 20/50, Bollinger Bands, calculated in dbt from closes | same |
+| Market / peers | SPY benchmark, equal-weighted peer groups | same |
+| Fundamentals, earnings, news | refreshed on a rotation (every 3, 2 and 1 weeks) | daily |
 
 The architecture, models, tests, and lineage are unaffected by scope — only the breadth of data is. A daily-cap hit is treated as a *soft* skip so the scheduled DAG stays green.
 
@@ -141,7 +146,8 @@ uv python install 3.13 && uv sync --extra dev --extra dbt
 cp .env.example .env            # fill in AV key, S3 bucket, RDS creds
 
 # 2. Python EL: extract -> S3 -> RDS raw (idempotent)
-uv run python -m extract.run_extract --symbols KO,JNJ,PG --endpoints prices,news,economic
+uv run python -m extract.run_extract --scheduled --dry-run   # today's planned calls
+uv run python -m extract.run_extract --scheduled             # the daily job
 uv run pytest extract/tests -q
 
 # 3. dbt: build + test everything  (from transform/, with .env exported)

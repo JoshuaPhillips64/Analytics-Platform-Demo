@@ -1,5 +1,8 @@
--- Leadership app: watchlist performance with period-to-date returns + a sentiment
--- snapshot. Grain: (symbol, date). Reads the fact + dim_security only.
+-- Leadership app: watchlist performance with period-to-date returns, the
+-- market (SPY) and peer-group comparison, and a sentiment snapshot.
+-- Grain: (symbol, date). Reads the fact + dim_security only.
+-- Period-to-date returns start at the first loaded close in the period, so a
+-- year-to-date figure covers less than the year while history is short.
 
 with fct as (
     select * from {{ ref('fct_daily_equity_metrics') }}
@@ -12,6 +15,9 @@ buckets as (
         close,
         daily_return,
         sector,
+        peer_group,
+        excess_return_20d,
+        peer_return_20d,
         rsi,
         avg_ticker_sentiment,
         article_count,
@@ -33,6 +39,8 @@ period_opens as (
 select
     period_opens.symbol,
     dim_security.company_name,
+    dim_security.short_name,
+    period_opens.peer_group,
     period_opens.sector,
     period_opens.date,
     period_opens.close,
@@ -40,6 +48,8 @@ select
     period_opens.close / nullif(period_opens.week_open, 0) - 1 as wtd_return,
     period_opens.close / nullif(period_opens.month_open, 0) - 1 as mtd_return,
     period_opens.close / nullif(period_opens.year_open, 0) - 1 as ytd_return,
+    period_opens.excess_return_20d,
+    period_opens.peer_return_20d,
     period_opens.rsi,
     period_opens.avg_ticker_sentiment,
     period_opens.article_count

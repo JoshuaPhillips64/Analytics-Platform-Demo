@@ -3,8 +3,11 @@ version: 2
 models:
   - name: int_prices__daily_returns
     description: >
-      Per (symbol, date): daily/log returns, 5/20/60-day returns, 20-day rolling
-      volatility, and 52-week high/low (window functions over non-adjusted close).
+      Per (symbol, date), every loaded symbol including SPY: daily/log returns,
+      5/20/60-day returns, 20-day rolling volatility, 52-week high/low, days of
+      history, and "unusual move" z-scores (today's and this week's move against
+      the stock's normal move before it). Window functions over the
+      non-adjusted close.
     columns:
       - name: symbol
         data_tests: [not_null]
@@ -14,15 +17,46 @@ models:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [symbol, date]
 
-  - name: int_technicals__pivoted
+  - name: int_technicals__from_prices
     description: >
-      One row per (symbol, date) with rsi/macd/macd_signal/macd_hist/adx/
-      bb_upper/bb_middle/bb_lower columns. Free tier: only rsi populated.
+      Technical indicators calculated in SQL from daily closes (no provider
+      indicator calls): RSI (14, simple-average form), SMA 20 and 50, and
+      Bollinger Bands (20, 2). Each is NULL until its window is full.
+      Grain: (symbol, date).
     columns:
       - name: symbol
         data_tests: [not_null]
       - name: date
         data_tests: [not_null]
+      - name: rsi
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 100
+              row_condition: "rsi is not null"
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [symbol, date]
+
+  - name: int_market__relative
+    description: >
+      Each company against the market (SPY) and its peer group: SPY returns
+      over the same windows, excess returns, equal-weighted peer-group returns,
+      and 60-day beta and correlation with SPY (NULL until 40 paired days).
+      Grain: (symbol, date), active non-benchmark companies.
+    columns:
+      - name: symbol
+        data_tests: [not_null]
+      - name: date
+        data_tests: [not_null]
+      - name: peer_group
+        data_tests: [not_null]
+      - name: correlation_60d
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: -1.000001
+              max_value: 1.000001
+              row_condition: "correlation_60d is not null"
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [symbol, date]
@@ -79,17 +113,3 @@ models:
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [symbol, fiscal_date_ending]
-
-  - name: int_sector__daily_performance
-    description: >
-      Each active security's sector-ETF daily return per trading date, mapped via
-      the security's latest sector and sector_etf_map. Grain: (symbol, date).
-      Free tier: sector_return is NULL where the sector's ETF isn't loaded.
-    columns:
-      - name: symbol
-        data_tests: [not_null]
-      - name: date
-        data_tests: [not_null]
-    data_tests:
-      - dbt_utils.unique_combination_of_columns:
-          combination_of_columns: [symbol, date]

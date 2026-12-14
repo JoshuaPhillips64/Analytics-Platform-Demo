@@ -30,12 +30,6 @@ def test_prices_missing_time_series_raises():
         schemas.validate_daily_prices({"Meta Data": {}}, "KO")
 
 
-def test_technical_valid_and_missing(rsi_payload):
-    assert schemas.validate_technical(rsi_payload, "KO", "Technical Analysis: RSI") is rsi_payload
-    with pytest.raises(SchemaValidationError):
-        schemas.validate_technical({"Meta Data": {}}, "KO", "Technical Analysis: RSI")
-
-
 def test_overview_requires_market_cap(overview_payload):
     assert schemas.validate_company_overview(overview_payload, "KO") is overview_payload
     with pytest.raises(SchemaValidationError):

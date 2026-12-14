@@ -14,12 +14,6 @@ def test_decompose_daily_prices_keeps_record_verbatim(prices_payload):
     assert by_date["2022-01-04"]["record"] == prices_payload["Time Series (Daily)"]["2022-01-04"]
 
 
-def test_decompose_technical(rsi_payload):
-    rows = load.decompose_technical("KO", rsi_payload, "Technical Analysis: RSI")
-    assert {r["date"] for r in rows} == {"2022-01-03", "2022-01-04"}
-    assert rows[0]["record"]["RSI"] in {"55.1", "53.0"}
-
-
 def test_decompose_overview_single_row(overview_payload):
     rows = load.decompose_overview("KO", overview_payload)
     assert rows == [{"symbol": "KO", "record": overview_payload}]

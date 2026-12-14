@@ -7,6 +7,7 @@ select
     symbol,
     fiscal_date_ending,
     reported_date,
+    report_time,
     reported_eps,
     estimated_eps,
     surprise,

@@ -17,14 +17,6 @@ sources:
         freshness:
           warn_after: {count: 36, period: hour}
           error_after: {count: 72, period: hour}
-      - name: av_rsi
-        description: "RSI(14) technical series per (symbol, date)."
-      - name: av_macd
-        description: "MACD technical series per (symbol, date)."
-      - name: av_adx
-        description: "ADX(14) technical series per (symbol, date)."
-      - name: av_bbands
-        description: "Bollinger Bands(20) technical series per (symbol, date)."
       - name: av_company_overview
         description: "Company fundamentals snapshot per symbol (current state at load)."
       - name: av_news_sentiment

@@ -1,5 +1,5 @@
 -- AUTO-GENERATED CI fixture: minimal raw.* data so dbt can build in CI
--- against an ephemeral Postgres (no RDS/AV). Single active symbol (KO).
+-- against an ephemeral Postgres (no RDS/AV). Real KO data, plus synthetic SPY and PEP rows (see the end of the file).
 create schema if not exists raw;
 
 CREATE TABLE IF NOT EXISTS raw.av_daily_prices (
@@ -839,3 +839,31 @@ insert into raw.av_unemployment ("date", "record", "source_s3_key") values ('202
 insert into raw.av_unemployment ("date", "record", "source_s3_key") values ('2026-03-01', '{"date": "2026-03-01", "value": "4.3"}'::jsonb, 'endpoint=unemployment/symbol=_none/dt=2026-06-06/response.json');
 insert into raw.av_unemployment ("date", "record", "source_s3_key") values ('2026-04-01', '{"date": "2026-04-01", "value": "4.3"}'::jsonb, 'endpoint=unemployment/symbol=_none/dt=2026-06-06/response.json');
 insert into raw.av_unemployment ("date", "record", "source_s3_key") values ('2026-05-01', '{"date": "2026-05-01", "value": "4.3"}'::jsonb, 'endpoint=unemployment/symbol=_none/dt=2026-06-06/response.json');
+
+-- ---------------------------------------------------------------------------
+-- SYNTHETIC, CI-ONLY rows (not market data). The models compare every company
+-- with the SPY benchmark and with its peer group, so CI needs a benchmark and a
+-- second company to exercise those joins, beta/correlation and the peer
+-- averages. Both are KO's own bars scaled and nudged by a deterministic wave,
+-- applied equally to open/high/low/close so the OHLC consistency test holds.
+-- They never reach a real warehouse: this file is only loaded into CI's
+-- throwaway Postgres.
+-- ---------------------------------------------------------------------------
+insert into raw.av_daily_prices ("symbol", "date", "record", "source_s3_key")
+select
+    synthetic.symbol,
+    ko.date,
+    jsonb_build_object(
+        '1. open', round((ko.record ->> '1. open')::numeric * synthetic.scale * wave.factor, 4)::text,
+        '2. high', round((ko.record ->> '2. high')::numeric * synthetic.scale * wave.factor, 4)::text,
+        '3. low', round((ko.record ->> '3. low')::numeric * synthetic.scale * wave.factor, 4)::text,
+        '4. close', round((ko.record ->> '4. close')::numeric * synthetic.scale * wave.factor, 4)::text,
+        '5. volume', ko.record ->> '5. volume'
+    ),
+    'synthetic/ci-only'
+from raw.av_daily_prices as ko
+cross join (values ('SPY', 9.0, 7.0), ('PEP', 2.4, 3.0)) as synthetic (symbol, scale, period)
+cross join lateral (
+    select 1 + 0.01 * sin(extract(doy from ko.date::date) / synthetic.period) as factor
+) as wave
+where ko.symbol = 'KO';

@@ -8,6 +8,10 @@ are a single task here rather than two.
 
 dbt writes to /tmp (the project is mounted read-only). On the free AV tier, a
 daily-cap hit is a soft warning, so the extract step stays green.
+
+After the universe or the fact's columns change, run the fact once with
+--full-refresh (incremental runs only insert dates from the latest loaded date):
+    dbt build --full-refresh --select fct_daily_equity_metrics+
 """
 
 from __future__ import annotations
@@ -40,11 +44,11 @@ with DAG(
 ) as dag:
     extract_and_load = BashOperator(
         task_id="extract_and_load",
-        # Daily incremental: economic indicators + active-symbol prices/news.
-        bash_command=(
-            f"cd {PROJECT} && python -m extract.run_extract "
-            "--symbols KO,JNJ,PG --endpoints prices,news,economic"
-        ),
+        # The free-tier call plan (extract/schedule.py): prices for the 20
+        # companies + SPY after each trading day, then the stalest fundamentals,
+        # earnings, news and macro data with what's left of the 25 daily calls.
+        # The universe comes from transform/seeds/security_watchlist.csv.
+        bash_command=f"cd {PROJECT} && python -m extract.run_extract --scheduled",
     )
 
     dbt_source_freshness = BashOperator(

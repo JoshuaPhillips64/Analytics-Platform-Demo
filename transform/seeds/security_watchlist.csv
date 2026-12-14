@@ -1,13 +1,23 @@
-symbol,company_name,is_active
-KO,The Coca-Cola Company,true
-JNJ,Johnson & Johnson,true
-PG,The Procter & Gamble Company,true
-AAPL,Apple Inc.,false
-MSFT,Microsoft Corporation,false
-JPM,JPMorgan Chase & Co.,false
-PFE,Pfizer Inc.,false
-XOM,Exxon Mobil Corporation,false
-CVX,Chevron Corporation,false
-HD,The Home Depot Inc.,false
-CAT,Caterpillar Inc.,false
-NEE,NextEra Energy Inc.,false
+symbol,company_name,short_name,peer_group,is_active,is_benchmark
+AAPL,Apple Inc.,Apple,Tech,true,false
+MSFT,Microsoft Corporation,Microsoft,Tech,true,false
+NVDA,NVIDIA Corporation,Nvidia,Tech,true,false
+GOOGL,Alphabet Inc.,Alphabet,Tech,true,false
+META,Meta Platforms Inc.,Meta,Tech,true,false
+CRM,Salesforce Inc.,Salesforce,Tech,true,false
+ADBE,Adobe Inc.,Adobe,Tech,true,false
+KO,The Coca-Cola Company,Coca-Cola,Consumer staples,true,false
+PEP,PepsiCo Inc.,PepsiCo,Consumer staples,true,false
+PG,The Procter & Gamble Company,P&G,Consumer staples,true,false
+CL,Colgate-Palmolive Company,Colgate,Consumer staples,true,false
+WMT,Walmart Inc.,Walmart,Consumer staples,true,false
+COST,Costco Wholesale Corporation,Costco,Consumer staples,true,false
+TGT,Target Corporation,Target,Consumer staples,true,false
+AMZN,Amazon.com Inc.,Amazon,Consumer discretionary,true,false
+TSLA,Tesla Inc.,Tesla,Consumer discretionary,true,false
+MCD,McDonald's Corporation,McDonald's,Consumer discretionary,true,false
+SBUX,Starbucks Corporation,Starbucks,Consumer discretionary,true,false
+NKE,NIKE Inc.,Nike,Consumer discretionary,true,false
+HD,The Home Depot Inc.,Home Depot,Consumer discretionary,true,false
+SPY,SPDR S&P 500 ETF Trust,S&P 500,Benchmark,true,true
+JNJ,Johnson & Johnson,J&J,Healthcare,false,false
