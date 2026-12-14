@@ -58,6 +58,7 @@ select
     cast(base.high_52w as numeric) as high_52w,
     cast(base.low_52w as numeric) as low_52w,
     cast(base.price_history_days as integer) as price_history_days,
+    cast(market.spy_close as numeric) as spy_close,
     cast(market.spy_daily_return as numeric) as spy_daily_return,
     cast(market.spy_return_5d as numeric) as spy_return_5d,
     cast(market.spy_return_20d as numeric) as spy_return_20d,

@@ -1,7 +1,7 @@
 -- How each company moved against the market (SPY) and against its peer group.
 -- Grain: (symbol, date), active non-benchmark companies only.
 --
--- * spy_*: the benchmark's return over the same window, same dates.
+-- * spy_*: the benchmark's close, and its return over the same window and dates.
 -- * beta_60d / correlation_60d: regression slope and correlation of the stock's
 --   daily returns on SPY's over the last 60 shared trading days. NULL until 40
 --   paired days exist. Calculated from prices, not the provider's static beta.
@@ -23,6 +23,7 @@ returns as (
 benchmark as (
     select
         returns.date,
+        returns.close as spy_close,
         returns.daily_return as spy_daily_return,
         returns.return_5d as spy_return_5d,
         returns.return_20d as spy_return_20d,
@@ -60,6 +61,7 @@ peer as (
 joined as (
     select
         companies.*,
+        benchmark.spy_close,
         benchmark.spy_daily_return,
         benchmark.spy_return_5d,
         benchmark.spy_return_20d,
@@ -88,6 +90,7 @@ select
     symbol,
     date,
     peer_group,
+    spy_close,
     spy_daily_return,
     spy_return_5d,
     spy_return_20d,

@@ -119,6 +119,9 @@ models:
         data_type: integer
         description: "Trading days of price history loaded up to this date."
         data_tests: [not_null]
+      - name: spy_close
+        data_type: numeric
+        description: "SPY's close the same day, for charting the market next to a stock."
       - name: spy_daily_return
         data_type: numeric
       - name: spy_return_5d
