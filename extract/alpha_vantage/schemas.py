@@ -72,15 +72,6 @@ def validate_daily_prices(payload: dict[str, Any], symbol: str) -> dict[str, Any
     return _validate(DailyPricesResponse, payload, f"daily_prices[{symbol}]")
 
 
-def validate_technical(payload: dict[str, Any], symbol: str, ta_key: str) -> dict[str, Any]:
-    """Technical responses key their series under a dynamic 'Technical Analysis: X'."""
-    _guard_error_payload(payload, f"technical[{symbol}:{ta_key}]")
-    series = payload.get(ta_key)
-    if not isinstance(series, dict) or not series:
-        raise SchemaValidationError(f"technical[{symbol}:{ta_key}]: missing/empty {ta_key!r}")
-    return payload
-
-
 def validate_company_overview(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
     return _validate(CompanyOverviewResponse, payload, f"overview[{symbol}]")
 

@@ -61,17 +61,6 @@ def prices_payload() -> dict:
 
 
 @pytest.fixture
-def rsi_payload() -> dict:
-    return {
-        "Meta Data": {"1: Symbol": "KO"},
-        "Technical Analysis: RSI": {
-            "2022-01-04": {"RSI": "55.1"},
-            "2022-01-03": {"RSI": "53.0"},
-        },
-    }
-
-
-@pytest.fixture
 def overview_payload() -> dict:
     return {"Symbol": "KO", "Sector": "CONSUMER STAPLES", "MarketCapitalization": "250000000000"}
 

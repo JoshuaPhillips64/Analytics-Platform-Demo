@@ -29,15 +29,3 @@ def test_fetch_daily_prices_premium_function(no_sleep_client_factory, prices_pay
     endpoints.fetch_daily_prices(client, "KO", function="TIME_SERIES_DAILY_ADJUSTED")
 
     assert "function=TIME_SERIES_DAILY_ADJUSTED" in responses.calls[0].request.url
-
-
-@responses.activate
-def test_fetch_technical_sends_indicator_function(no_sleep_client_factory, rsi_payload):
-    client, _ = no_sleep_client_factory()
-    responses.add(responses.GET, URL, json=rsi_payload, status=200)
-
-    endpoints.fetch_technical(client, "KO", "rsi")
-
-    url = responses.calls[0].request.url
-    assert "function=RSI" in url
-    assert "time_period=14" in url

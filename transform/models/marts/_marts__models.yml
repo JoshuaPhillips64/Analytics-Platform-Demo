@@ -32,7 +32,7 @@ models:
         data_type: boolean
 
   - name: dim_security
-    description: "Conformed security dimension. Grain: symbol."
+    description: "Conformed security dimension: 20 companies, SPY, and inactive history. Grain: symbol."
     config:
       contract: {enforced: true}
     columns:
@@ -41,6 +41,12 @@ models:
         data_tests: [not_null, unique]
       - name: company_name
         data_type: text
+      - name: short_name
+        data_type: text
+        description: "Name for headlines and charts, e.g. P&G."
+      - name: peer_group
+        data_type: text
+        description: "Tech, Consumer staples, Consumer discretionary (our grouping), or Benchmark."
       - name: sector
         data_type: text
       - name: industry
@@ -48,13 +54,18 @@ models:
       - name: is_active
         data_type: boolean
         data_tests: [not_null]
+      - name: is_benchmark
+        data_type: boolean
+        data_tests: [not_null]
 
   - name: fct_daily_equity_metrics
     description: >
-      One row per active security per trading day, fully enriched: prices,
-      returns, technicals, point-in-time fundamentals (as-of), daily sentiment,
-      macro context, sector performance, and latest earnings (as-of reported
-      date). Incremental on (symbol, date), contract-enforced. The deliverable.
+      One row per active company per trading day, fully enriched: prices,
+      returns, unusual-move scores, the market (SPY) and peer-group comparison,
+      60-day beta and correlation, technicals calculated from prices,
+      point-in-time fundamentals (as-of), daily sentiment, macro context, and
+      latest earnings (as-of reported date). SPY is joined on, never a row.
+      Incremental on (symbol, date), contract-enforced. The deliverable.
     config:
       contract: {enforced: true}
     columns:
@@ -68,6 +79,11 @@ models:
         data_tests:
           - not_null
           - relationships: {to: ref('dim_date'), field: date_day}
+      - name: peer_group
+        data_type: text
+        data_tests: [not_null]
+      - name: sector
+        data_type: text
       - name: close
         data_type: numeric
         data_tests:
@@ -89,10 +105,55 @@ models:
         data_type: numeric
       - name: volatility_20d
         data_type: numeric
+      - name: move_zscore
+        data_type: numeric
+        description: "Today's return divided by the stock's normal daily move (std dev of the 20 prior daily returns)."
+      - name: move_zscore_5d
+        data_type: numeric
+        description: "5-day return divided by the normal 5-day move (prior 20-day daily std dev x sqrt(5))."
       - name: high_52w
         data_type: numeric
       - name: low_52w
         data_type: numeric
+      - name: price_history_days
+        data_type: integer
+        description: "Trading days of price history loaded up to this date."
+        data_tests: [not_null]
+      - name: spy_close
+        data_type: numeric
+        description: "SPY's close the same day, for charting the market next to a stock."
+      - name: spy_daily_return
+        data_type: numeric
+      - name: spy_return_5d
+        data_type: numeric
+      - name: spy_return_20d
+        data_type: numeric
+      - name: spy_return_60d
+        data_type: numeric
+      - name: excess_return_5d
+        data_type: numeric
+        description: "return_5d minus SPY's return over the same 5 trading days."
+      - name: excess_return_20d
+        data_type: numeric
+        description: "return_20d minus SPY's return over the same 20 trading days."
+      - name: excess_return_60d
+        data_type: numeric
+        description: "return_60d minus SPY's return over the same 60 trading days."
+      - name: peer_daily_return
+        data_type: numeric
+      - name: peer_return_5d
+        data_type: numeric
+      - name: peer_return_20d
+        data_type: numeric
+        description: "Equal-weighted average 20-day return of the company's peer group."
+      - name: peer_return_60d
+        data_type: numeric
+      - name: beta_60d
+        data_type: numeric
+        description: "Slope of daily returns on SPY's over the last 60 trading days."
+      - name: correlation_60d
+        data_type: numeric
+        description: "Correlation of daily returns with SPY's over the last 60 trading days."
       - name: rsi
         data_type: numeric
         data_tests:
@@ -100,13 +161,9 @@ models:
               min_value: 0
               max_value: 100
               row_condition: "rsi is not null"
-      - name: macd
+      - name: sma_20
         data_type: numeric
-      - name: macd_signal
-        data_type: numeric
-      - name: macd_hist
-        data_type: numeric
-      - name: adx
+      - name: sma_50
         data_type: numeric
       - name: bb_upper
         data_type: numeric
@@ -129,10 +186,6 @@ models:
         data_type: numeric
       - name: unemployment
         data_type: numeric
-      - name: sector
-        data_type: text
-      - name: sector_return
-        data_type: numeric
       - name: market_cap
         data_type: numeric
       - name: pe_ratio
@@ -143,8 +196,6 @@ models:
           - dbt_expectations.expect_column_values_to_be_between:
               min_value: 0
               row_condition: "dividend_yield is not null"
-      - name: beta
-        data_type: numeric
       - name: reported_eps
         data_type: numeric
       - name: earnings_surprise
@@ -158,7 +209,7 @@ models:
           combination_of_columns: [symbol, date]
 
   - name: mart_watchlist_daily
-    description: "Leadership app: watchlist daily performance + period returns. Grain: (symbol, date)."
+    description: "Leadership app: daily performance, period-to-date returns, and the market and peer-group comparison. Grain: (symbol, date)."
     columns:
       - name: symbol
         data_tests: [not_null]
@@ -169,7 +220,7 @@ models:
           combination_of_columns: [symbol, date]
 
   - name: mart_risk_monitor
-    description: "Risk app: rolling vol, beta, drawdown, distance from 52w high. Grain: (symbol, date)."
+    description: "Risk app: rolling volatility, 60-day beta and correlation with SPY, drawdowns, distance from the high (up to 52 weeks; high_window_days says how many). Grain: (symbol, date)."
     columns:
       - name: symbol
         data_tests: [not_null]
@@ -178,3 +229,37 @@ models:
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [symbol, date]
+
+  - name: mart_earnings_reactions
+    description: >
+      Event study: each quarterly earnings report next to the stock's move
+      after it. "Before" is the last close the report couldn't affect, "after"
+      the first close it could (pre-market reports react the same day,
+      post-market the next session). Market moves over the same dates give the
+      excess reaction. Only reports inside the loaded price history.
+      Grain: (symbol, fiscal_date_ending).
+    columns:
+      - name: symbol
+        data_tests:
+          - not_null
+          - relationships: {to: ref('dim_security'), field: symbol}
+      - name: fiscal_date_ending
+        data_tests: [not_null]
+      - name: reported_date
+        data_tests: [not_null]
+      - name: result_vs_estimate
+        description: "Beat, Missed or Met, from reported vs estimated EPS."
+        data_tests:
+          - accepted_values:
+              values: [Beat, Missed, Met]
+      - name: eps_surprise_pct
+        description: "Reported EPS vs the analyst estimate, in percent."
+      - name: reaction_1d
+        description: "Stock's move from the last close before the report to the first close after it."
+      - name: reaction_5d
+        description: "Stock's move from the last close before the report to 5 sessions later."
+      - name: excess_reaction_1d
+        description: "reaction_1d minus SPY's move over the same dates."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [symbol, fiscal_date_ending]

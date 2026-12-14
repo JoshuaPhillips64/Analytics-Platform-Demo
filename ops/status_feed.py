@@ -244,7 +244,7 @@ FROM marts.fct_daily_equity_metrics f
 LEFT JOIN marts.dim_security s USING (symbol)
 WHERE f.date = (SELECT max(date) FROM marts.fct_daily_equity_metrics)
 ORDER BY f.symbol
-LIMIT 20
+LIMIT 30
 """
 
 

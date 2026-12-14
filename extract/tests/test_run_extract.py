@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import pytest
+
 from extract import run_extract
 
 
-def test_expand_technicals_alias():
-    out = run_extract._expand_endpoints(["prices", "technicals", "economic"])
-    assert out == ["prices", "rsi", "macd", "adx", "bbands", "economic"]
-
-
 def test_expand_dedupes_preserving_order():
-    out = run_extract._expand_endpoints(["rsi", "technicals", "rsi"])
-    assert out == ["rsi", "macd", "adx", "bbands"]
+    out = run_extract._expand_endpoints(["news", "prices", "news"])
+    assert out == ["news", "prices"]
+
+
+def test_expand_rejects_retired_indicator_endpoints():
+    # Indicators are calculated in dbt now; asking for them is a mistake.
+    with pytest.raises(ValueError, match="rsi"):
+        run_extract._expand_endpoints(["prices", "rsi"])
 
 
 def test_av_timestamp_start_and_end():

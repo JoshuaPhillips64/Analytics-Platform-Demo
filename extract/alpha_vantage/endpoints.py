@@ -3,7 +3,9 @@
 Each returns the **raw** Alpha Vantage payload (structurally validated, never
 coerced). The legacy split-adjustment math in ``fetch_time_series_data`` is
 deliberately NOT ported — that is transformation and now lives in dbt
-(golden rule #1). Indicators land to their own raw tables (no merging in Python).
+(golden rule #1). Technical indicators are not fetched at all: dbt calculates
+them from daily closes (int_technicals__from_prices), which saves four calls per
+stock per day on the free tier.
 """
 
 from __future__ import annotations
@@ -16,53 +18,12 @@ from extract.alpha_vantage.client import AlphaVantageClient
 
 
 @dataclass(frozen=True)
-class IndicatorSpec:
-    code: str
-    function: str
-    params: dict[str, Any]
-    ta_key: str
-    raw_table: str
-
-
-@dataclass(frozen=True)
 class EconomicSpec:
     code: str
     function: str
     raw_table: str
     params: dict[str, Any] = field(default_factory=dict)
 
-
-# RSI / MACD / ADX / BBANDS — each to its own raw table.
-INDICATOR_SPECS: dict[str, IndicatorSpec] = {
-    "rsi": IndicatorSpec(
-        "rsi",
-        "RSI",
-        {"interval": "daily", "time_period": 14, "series_type": "close"},
-        "Technical Analysis: RSI",
-        "av_rsi",
-    ),
-    "macd": IndicatorSpec(
-        "macd",
-        "MACD",
-        {"interval": "daily", "series_type": "close"},
-        "Technical Analysis: MACD",
-        "av_macd",
-    ),
-    "adx": IndicatorSpec(
-        "adx",
-        "ADX",
-        {"interval": "daily", "time_period": 14},
-        "Technical Analysis: ADX",
-        "av_adx",
-    ),
-    "bbands": IndicatorSpec(
-        "bbands",
-        "BBANDS",
-        {"interval": "daily", "time_period": 20, "series_type": "close"},
-        "Technical Analysis: BBANDS",
-        "av_bbands",
-    ),
-}
 
 ECONOMIC_SPECS: dict[str, EconomicSpec] = {
     "real_gdp": EconomicSpec("real_gdp", "REAL_GDP", "av_real_gdp", {"interval": "quarterly"}),
@@ -86,12 +47,6 @@ def fetch_daily_prices(
     """
     data = client.get(function, symbol, {"outputsize": outputsize})
     return schemas.validate_daily_prices(data, symbol)
-
-
-def fetch_technical(client: AlphaVantageClient, symbol: str, indicator: str) -> dict[str, Any]:
-    spec = INDICATOR_SPECS[indicator]
-    data = client.get(spec.function, symbol, spec.params)
-    return schemas.validate_technical(data, symbol, spec.ta_key)
 
 
 def fetch_company_overview(client: AlphaVantageClient, symbol: str) -> dict[str, Any]:

@@ -34,7 +34,7 @@ where symbol = {{ symbol }}
 order by date;
 
 -- latest known point-in-time fundamentals (NULL on the free tier until snapshots accrue)
-select symbol, market_cap, pe_ratio, dividend_yield, beta
+select symbol, market_cap, pe_ratio, dividend_yield, beta_60d
 from marts.fct_daily_equity_metrics
 where symbol = {{ symbol }} and market_cap is not null
 order by date desc
@@ -54,7 +54,7 @@ limit 8;
 -- latest risk snapshot per security
 select distinct on (symbol)
        symbol, company_name, sector, date,
-       volatility_20d, volatility_60d, beta,
+       volatility_20d, volatility_60d, beta_60d, correlation_60d,
        distance_from_52w_high, current_drawdown, max_drawdown_to_date
 from marts.mart_risk_monitor
 order by symbol, date desc;
@@ -88,6 +88,7 @@ order by daily_return desc;
 Add screenshots/GIFs of each app to `docs/` (or an `images/` folder) and link them
 from the README's BI section.
 
-> Free-tier note: with only KO/JNJ/PG active and ~100 days of non-adjusted prices,
-> charts are shorter and some columns (beta, sector_return) are NULL until premium
-> data / sector-ETF prices are loaded. The apps render regardless.
+> Free-tier note: new symbols start with ~100 days of non-adjusted prices and the
+> history grows daily, so long windows (52-week high, YTD) cover less than their
+> name until a year has built up. beta_60d and correlation_60d need 40 paired days.
+> The apps render regardless.

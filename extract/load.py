@@ -35,10 +35,6 @@ _PRICE_LIKE = [("symbol", "text"), ("date", "text")]
 
 RAW_TABLES: dict[str, RawTableSpec] = {
     "av_daily_prices": RawTableSpec("av_daily_prices", _PRICE_LIKE),
-    "av_rsi": RawTableSpec("av_rsi", _PRICE_LIKE),
-    "av_macd": RawTableSpec("av_macd", _PRICE_LIKE),
-    "av_adx": RawTableSpec("av_adx", _PRICE_LIKE),
-    "av_bbands": RawTableSpec("av_bbands", _PRICE_LIKE),
     "av_company_overview": RawTableSpec("av_company_overview", [("symbol", "text")]),
     "av_earnings": RawTableSpec(
         "av_earnings",
@@ -56,11 +52,6 @@ RAW_TABLES: dict[str, RawTableSpec] = {
 
 def decompose_daily_prices(symbol: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
     series = payload["Time Series (Daily)"]
-    return [{"symbol": symbol, "date": d, "record": rec} for d, rec in series.items()]
-
-
-def decompose_technical(symbol: str, payload: dict[str, Any], ta_key: str) -> list[dict[str, Any]]:
-    series = payload[ta_key]
     return [{"symbol": symbol, "date": d, "record": rec} for d, rec in series.items()]
 
 
@@ -136,22 +127,6 @@ def ingest_daily_prices(
     return load_rows(
         engine, RAW_TABLES["av_daily_prices"], decompose_daily_prices(symbol, payload), key
     )
-
-
-def ingest_technical(
-    client: AlphaVantageClient,
-    engine: Engine,
-    s3_client: Any,
-    bucket: str,
-    symbol: str,
-    indicator: str,
-    run_date: str,
-) -> int:
-    spec_ind = endpoints.INDICATOR_SPECS[indicator]
-    payload = endpoints.fetch_technical(client, symbol, indicator)
-    key = s3.archive_response(bucket, indicator, symbol, run_date, payload, s3_client=s3_client)
-    rows = decompose_technical(symbol, payload, spec_ind.ta_key)
-    return load_rows(engine, RAW_TABLES[spec_ind.raw_table], rows, key)
 
 
 def ingest_company_overview(

@@ -22,26 +22,6 @@ models:
       - dbt_utils.unique_combination_of_columns:
           combination_of_columns: [symbol, date]
 
-  - name: stg_av__technical_indicators
-    description: >
-      Long-format technical indicators unioned across RSI/MACD/ADX/BBANDS — one
-      row per (symbol, date, indicator). MACD and BBANDS fan out into multiple
-      indicator rows. Grain: (symbol, date, indicator).
-    columns:
-      - name: symbol
-        data_tests: [not_null]
-      - name: date
-        data_tests: [not_null]
-      - name: indicator
-        description: Indicator name.
-        data_tests:
-          - not_null
-          - accepted_values:
-              values: [rsi, macd, macd_signal, macd_hist, adx, bb_upper, bb_middle, bb_lower]
-    data_tests:
-      - dbt_utils.unique_combination_of_columns:
-          combination_of_columns: [symbol, date, indicator]
-
   - name: stg_av__company_overview
     description: >
       Company fundamentals snapshot, one row per (symbol, loaded_at). Each EL run

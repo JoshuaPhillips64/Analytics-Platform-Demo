@@ -3,27 +3,39 @@ version: 2
 seeds:
   - name: security_watchlist
     description: >
-      The security universe. `is_active` drives which symbols flow through the
-      models. Free tier: KO/JNJ/PG active; the rest are documented but inactive.
+      The security universe: 20 companies in three peer groups plus SPY as the
+      market benchmark. `is_active` drives what the daily extract loads and what
+      flows downstream. `is_benchmark` marks SPY: it is joined onto every company
+      row as the market comparison and is never a row of its own in the fact.
+      `peer_group` is our own grouping, because the provider's sector labels are
+      inconsistent across these names (Amazon, for example). J&J is inactive: its
+      history stays in raw, it just stops updating.
+    config:
+      column_types:
+        symbol: text
+        company_name: text
+        short_name: text
+        peer_group: text
+        is_active: boolean
+        is_benchmark: boolean
     columns:
       - name: symbol
         description: Ticker (primary key).
         data_tests: [not_null, unique]
       - name: company_name
         data_tests: [not_null]
-      - name: is_active
-        description: Whether the security is processed downstream.
-        data_tests: [not_null]
-
-  - name: sector_etf_map
-    description: >
-      Maps an Alpha Vantage sector (as it appears in company overview) to its
-      SPDR sector ETF, for sector-relative performance. Replaces the legacy
-      hardcoded Python dict.
-    columns:
-      - name: sector
-        description: Alpha Vantage sector name (uppercase).
+      - name: short_name
+        description: Name used in headlines and charts ("P&G", "Coca-Cola").
         data_tests: [not_null, unique]
-      - name: etf_symbol
-        description: SPDR sector ETF ticker.
+      - name: peer_group
+        description: Our peer group for comparisons.
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [Tech, Consumer staples, Consumer discretionary, Benchmark, Healthcare]
+      - name: is_active
+        description: Whether the security is loaded daily and processed downstream.
+        data_tests: [not_null]
+      - name: is_benchmark
+        description: True for the market benchmark (SPY) only.
         data_tests: [not_null]
