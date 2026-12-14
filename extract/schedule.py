@@ -171,8 +171,10 @@ WHERE endpoint = :endpoint AND target = :target AND outcome = 'ok'
 
 
 def ensure_log(engine: Engine) -> None:
+    # The raw schema comes from infra/sql/bootstrap.sql. The pipeline role may create
+    # tables in it but not schemas, and Postgres checks that privilege even for
+    # CREATE SCHEMA IF NOT EXISTS.
     with engine.begin() as conn:
-        conn.execute(text("CREATE SCHEMA IF NOT EXISTS raw"))
         conn.execute(text(CREATE_LOG_SQL))
 
 
