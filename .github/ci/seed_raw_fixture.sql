@@ -864,6 +864,6 @@ select
 from raw.av_daily_prices as ko
 cross join (values ('SPY', 9.0, 7.0), ('PEP', 2.4, 3.0)) as synthetic (symbol, scale, period)
 cross join lateral (
-    select 1 + 0.01 * sin(extract(doy from ko.date::date) / synthetic.period) as factor
+    select (1 + 0.01 * sin(extract(doy from ko.date::date) / synthetic.period))::numeric as factor
 ) as wave
 where ko.symbol = 'KO';
